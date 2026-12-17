@@ -9,8 +9,8 @@
 </p>
 
 <p align="center">
-  <a href="#-downloads"><img src="https://img.shields.io/badge/Release-v1.3.0-brightgreen?style=for-the-badge" alt="Release Version"></a>
-  <img src="https://img.shields.io/badge/Platform-Windows%2010%20%7C%2011-blue?style=for-the-badge&logo=windows" alt="Platform"></a>
+  <a href="#-downloads"><img src="https://img.shields.io/badge/Release-v1.4.0-brightgreen?style=for-the-badge" alt="Release Version"></a>
+  <img src="https://img.shields.io/badge/Platform-Windows%2010%20%7C%2011-blue?style=for-the-badge&logo=windows" alt="Platform">
   <img src="https://img.shields.io/badge/Python-3.12-yellow?style=for-the-badge&logo=python" alt="Python">
   <img src="https://img.shields.io/badge/License-MIT-lightgrey?style=for-the-badge" alt="License">
 </p>
@@ -52,6 +52,7 @@
 - 📌 **Always on Top**: অন্যান্য যেকোনো অ্যাপ্লিকেশন উইন্ডোর ওপর সবসময় দৃশ্যমান রাখার অপশন।
 - 🎨 **Custom Color Picker**: রাইট-ক্লিক করে যেকোনো পছন্দের নিয়ন বা পছন্দসই কালার সিলেক্ট করার সুযোগ।
 - 🔕 **100% Silent Installer**: ইনস্টলেশনের সময় কোনো প্রকার কালো CMD উইন্ডো ফ্ল্যাশ করে না।
+- 🔄 **Weekly GitHub Auto-Updater**: প্রতি ৭ দিন পরপর স্বয়ংক্রিয়ভাবে GitHub Releases থেকে নতুন ভার্সন চেক করে এবং ১-ক্লিকেই আপডেট ও রিস্টার্ট করার সুবিধা দেয় (Right-Click / Tray মেনু থেকেও ম্যানুয়ালি **"Check for Updates"** করা যায়)।
 
 ---
 
@@ -61,7 +62,8 @@
 
 | ফাইল | ধরন | ডাউনলোড |
 | :--- | :--- | :--- |
-| **`Setup_DesktopDigitalClock_AsR.exe`** | 📦 **ফুল উইন্ডোজ ইনস্টলার** | [Direct Download (v1.3.0)](https://github.com/mdhamzadul/DesktopDigitalClock/releases/latest/download/Setup_DesktopDigitalClock_AsR.exe) |
+| **`Setup_DesktopDigitalClock_AsR.exe`** | 📦 **ফুল উইন্ডোজ ইনস্টলার** | [Direct Download (v1.4.0)](https://github.com/mdhamzadul/DesktopDigitalClock/releases/latest/download/Setup_DesktopDigitalClock_AsR.exe) |
+| **`DesktopDigitalClock_AsR.exe`** | ⚡ **পোর্টেবল ভার্সন (No Install)** | [Direct Download (v1.4.0)](https://github.com/mdhamzadul/DesktopDigitalClock/releases/latest/download/DesktopDigitalClock_AsR.exe) |
 
 👉 **অথবা [Releases](https://github.com/mdhamzadul/DesktopDigitalClock/releases) পেজ থেকেও সরাসরি নামিয়ে নিতে পারবেন।**
 
@@ -78,6 +80,7 @@
 | **ডিফল্ট সাইজ (Reset Size)** | `Ctrl + 0` চাপুন অথবা রাইট-ক্লিক মেনু থেকে নির্বাচন করুন। |
 | **মেনু ওপেন করা (Menu)** | ঘড়ির ওপর মাউসের **ডান বাটন (Right Click)** ক্লিক করুন। |
 | **সিস্টেম ট্রে (System Tray)** | টাস্কবারের ট্রে বক্সে ঘড়ির আইকনে রাইট-ক্লিক করে Show/Hide, Color বা Exit করতে পারেন। |
+| **আপডেট চেক (Check for Updates)** | রাইট-ক্লিক মেনু, সিস্টেম ট্রে বা About উইন্ডো থেকে **Check for Updates** এ ক্লিক করুন। |
 | **ঘড়ি বন্ধ করা (Exit)** | রাইট-ক্লিক করে **Exit Clock** সিলেক্ট করুন। |
 
 ---
