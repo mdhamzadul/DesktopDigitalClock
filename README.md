@@ -12,7 +12,7 @@
   <a href="#-downloads"><img src="https://img.shields.io/badge/Release-v1.4.0-brightgreen?style=for-the-badge" alt="Release Version"></a>
   <img src="https://img.shields.io/badge/Platform-Windows%2010%20%7C%2011-blue?style=for-the-badge&logo=windows" alt="Platform">
   <img src="https://img.shields.io/badge/Python-3.12-yellow?style=for-the-badge&logo=python" alt="Python">
-  <img src="https://img.shields.io/badge/License-MIT-lightgrey?style=for-the-badge" alt="License">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-lightgrey?style=for-the-badge" alt="License"></a>
 </p>
 
 ---
@@ -136,5 +136,5 @@ DesktopDigitalClock/
 ---
 
 ## 📜 License
-This project is open for personal and community use.  
+This project is licensed under the [MIT License](LICENSE) — free for personal, educational, and commercial use.  
 Developed & Signed by **AsR**. All rights reserved.
