@@ -1,13 +1,33 @@
 import tkinter as tk
-from tkinter import Menu, colorchooser
+from tkinter import Menu, colorchooser, messagebox
 import time
 import os
 import sys
 import json
 import threading
 import ctypes
+import webbrowser
+import tempfile
+import subprocess
+import urllib.request
+import urllib.error
 from PIL import Image
 import pystray
+
+APP_VERSION = "1.4.0"
+GITHUB_REPO = "mdhamzadul/DesktopDigitalClock"
+GITHUB_RELEASES_API = f"https://api.github.com/repos/{GITHUB_REPO}/releases"
+GITHUB_LATEST_API = f"{GITHUB_RELEASES_API}/latest"
+UPDATE_CHECK_INTERVAL_SECONDS = 7 * 24 * 3600  # Check once a week (7 days)
+
+def parse_version(version_str):
+    """Convert version tag like 'v1.4.0' to comparable tuple (1, 4, 0)."""
+    cleaned = str(version_str).strip().lstrip("vV")
+    parts = []
+    for part in cleaned.split("."):
+        digits = "".join(ch for ch in part if ch.isdigit())
+        parts.append(int(digits) if digits else 0)
+    return tuple(parts)
 
 # Windows API constants
 GWL_EXSTYLE = -20
@@ -77,6 +97,8 @@ class DesktopDigitalClock:
         self.always_on_top = True
         self.bg_mode = "auto"         # Auto-detects wallpaper/screen luminance by default
         self.is_visible = True
+        self.last_update_check = 0
+        self._update_checking = False
         
         # Load user configuration if previously saved
         self.config_dir = os.path.join(
@@ -166,6 +188,9 @@ class DesktopDigitalClock:
         self.tray_icon = None
         self.start_system_tray()
 
+        # Check GitHub for updates once a week in the background
+        self.master.after(8000, self._weekly_update_check)
+
     # --- Double Click Action ---
     def on_double_click(self, event=None):
         """Open Windows Clock/Alarms application on double click, or fallback to toggle format."""
@@ -242,6 +267,7 @@ class DesktopDigitalClock:
             pystray.MenuItem(lambda text: "✓ Start with Windows" if self.is_autostart_enabled() else "Start with Windows", lambda icon, item: self.master.after(0, self.toggle_autostart)),
             pystray.MenuItem("Change Color", lambda icon, item: self.master.after(0, self.pick_color)),
             pystray.Menu.SEPARATOR,
+            pystray.MenuItem("Check for Updates", lambda icon, item: self.master.after(0, lambda: self.check_for_updates(silent=False))),
             pystray.MenuItem("About", lambda icon, item: self.master.after(0, self.show_about)),
             pystray.MenuItem("Exit Clock", self.exit_from_tray)
         )
@@ -596,6 +622,7 @@ class DesktopDigitalClock:
 
         menu.add_separator()
         menu.add_command(label="Hide to System Tray", command=self.hide_clock)
+        menu.add_command(label="Check for Updates", command=lambda: self.check_for_updates(silent=False))
         menu.add_command(label="About Desktop Digital Clock", command=self.show_about)
         menu.add_command(label="Exit Clock", command=self.exit_app)
         
@@ -638,6 +665,7 @@ class DesktopDigitalClock:
                     self.bg_mode = data.get("bg_mode", "auto")
                     self.saved_x = data.get("x")
                     self.saved_y = data.get("y")
+                    self.last_update_check = float(data.get("last_update_check", 0))
         except Exception:
             pass
 
@@ -654,17 +682,153 @@ class DesktopDigitalClock:
                 "always_on_top": self.always_on_top,
                 "bg_mode": self.bg_mode,
                 "x": self.root.winfo_x(),
-                "y": self.root.winfo_y()
+                "y": self.root.winfo_y(),
+                "last_update_check": self.last_update_check
             }
             with open(self.config_file, "w", encoding="utf-8") as f:
                 json.dump(data, f, indent=2)
         except Exception:
             pass
 
+    # --- Weekly Update Check ---
+    def _weekly_update_check(self):
+        now = time.time()
+        if now - self.last_update_check >= UPDATE_CHECK_INTERVAL_SECONDS:
+            self.check_for_updates(silent=True)
+        # Re-check daily in case the clock stays running continuously for 7+ days
+        self.master.after(24 * 3600 * 1000, self._weekly_update_check)
+
+    # --- GitHub Auto-Updater ---
+    def _fetch_github_json(self, url):
+        req = urllib.request.Request(
+            url,
+            headers={
+                "Accept": "application/vnd.github+json",
+                "User-Agent": f"DesktopDigitalClock/{APP_VERSION}"
+            }
+        )
+        with urllib.request.urlopen(req, timeout=8) as resp:
+            return json.loads(resp.read().decode("utf-8"))
+
+    def check_for_updates(self, silent=False):
+        if self._update_checking:
+            return
+        self._update_checking = True
+
+        def worker():
+            try:
+                data = self._fetch_github_json(GITHUB_LATEST_API)
+                # Record successful check timestamp so next auto-check waits 7 days
+                self.last_update_check = time.time()
+                self.master.after(0, self.save_config)
+
+                latest_tag = data.get("tag_name", "")
+                html_url = data.get("html_url", f"https://github.com/{GITHUB_REPO}/releases")
+                body = (data.get("body") or "").strip()
+                assets = data.get("assets", [])
+
+                if parse_version(latest_tag) > parse_version(APP_VERSION):
+                    exe_url = None
+                    for asset in assets:
+                        if asset.get("name", "").lower() == "desktopdigitalclock_asr.exe":
+                            exe_url = asset.get("browser_download_url")
+                            break
+                    self.master.after(0, lambda: self._prompt_update(latest_tag, body, exe_url, html_url))
+                elif not silent:
+                    self.master.after(0, lambda: messagebox.showinfo(
+                        "Up to Date",
+                        f"You are running the latest version (v{APP_VERSION}).",
+                        parent=self.root
+                    ))
+            except Exception:
+                if not silent:
+                    self.master.after(0, lambda: messagebox.showwarning(
+                        "Update Check Failed",
+                        "Could not reach GitHub to check for updates. Please check your internet connection.",
+                        parent=self.root
+                    ))
+            finally:
+                self._update_checking = False
+
+        threading.Thread(target=worker, daemon=True).start()
+
+    def _prompt_update(self, latest_tag, notes, exe_url, html_url):
+        short_notes = "\n".join(notes.splitlines()[:6])
+        if len(notes.splitlines()) > 6:
+            short_notes += "\n..."
+
+        is_frozen = getattr(sys, "frozen", False)
+        if is_frozen and exe_url:
+            msg = (
+                f"A new version ({latest_tag}) is available!\n"
+                f"Current version: v{APP_VERSION}\n\n"
+                f"{short_notes}\n\n"
+                f"Do you want to download and install the update automatically?"
+            )
+            if messagebox.askyesno("Update Available", msg, parent=self.root):
+                self._download_and_apply_update(exe_url, html_url)
+        else:
+            msg = (
+                f"A new version ({latest_tag}) is available on GitHub!\n"
+                f"Current version: v{APP_VERSION}\n\n"
+                f"{short_notes}\n\n"
+                f"Open the GitHub Release page to download?"
+            )
+            if messagebox.askyesno("Update Available", msg, parent=self.root):
+                webbrowser.open(html_url)
+
+    def _download_and_apply_update(self, exe_url, html_url):
+        def worker():
+            try:
+                tmp_dir = tempfile.gettempdir()
+                new_exe = os.path.join(tmp_dir, "DesktopDigitalClock_AsR_update.exe")
+                req = urllib.request.Request(
+                    exe_url,
+                    headers={"User-Agent": f"DesktopDigitalClock/{APP_VERSION}"}
+                )
+                with urllib.request.urlopen(req, timeout=60) as resp, open(new_exe, "wb") as out:
+                    while True:
+                        chunk = resp.read(65536)
+                        if not chunk:
+                            break
+                        out.write(chunk)
+
+                current_exe = sys.executable
+                bat_path = os.path.join(tmp_dir, "update_desktop_clock_asr.bat")
+                pid = os.getpid()
+                bat_content = (
+                    "@echo off\n"
+                    f"taskkill /PID {pid} /F >nul 2>&1\n"
+                    "ping 127.0.0.1 -n 3 >nul\n"
+                    f'copy /y "{new_exe}" "{current_exe}" >nul\n'
+                    f'del /f /q "{new_exe}" >nul 2>&1\n'
+                    f'start "" "{current_exe}"\n'
+                    f'del /f /q "%~f0"\n'
+                )
+                with open(bat_path, "w", encoding="utf-8") as bf:
+                    bf.write(bat_content)
+
+                subprocess.Popen(
+                    ["cmd", "/c", bat_path],
+                    creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000)
+                )
+                self.master.after(0, self.exit_app)
+            except Exception:
+                self.master.after(0, lambda: (
+                    messagebox.showerror(
+                        "Update Failed",
+                        "Automatic download failed. Opening GitHub Releases page instead.",
+                        parent=self.root
+                    ),
+                    webbrowser.open(html_url)
+                ))
+
+        threading.Thread(target=worker, daemon=True).start()
+
     def show_about(self):
         about_win = tk.Toplevel(self.root)
         about_win.title("About Desktop Digital Clock")
-        about_win.geometry("420x330")
+        about_win.geometry("430x385")
         about_win.resizable(False, False)
         about_win.configure(bg="#1E1E2E")
         about_win.attributes("-topmost", True)
@@ -686,7 +850,7 @@ class DesktopDigitalClock:
 
         ver_lbl = tk.Label(
             about_win, 
-            text="Version 1.3.0 (x64 Release)", 
+            text=f"Version {APP_VERSION} (x64 Release)", 
             font=("Segoe UI", 10), 
             fg="#AAAAAA", 
             bg="#1E1E2E"
@@ -695,13 +859,22 @@ class DesktopDigitalClock:
 
         desc_lbl = tk.Label(
             about_win, 
-            text="A clean, floating, resizable desktop digital clock with System Tray and multi-font support.", 
+            text="A clean, floating, resizable desktop digital clock with System Tray and weekly GitHub Auto-Update.", 
             font=("Segoe UI", 10), 
             fg="#CCCCCC", 
             bg="#1E1E2E",
-            wraplength=360
+            wraplength=370
         )
         desc_lbl.pack(pady=(6, 4))
+
+        stats_lbl = tk.Label(
+            about_win,
+            text=f"🔗 GitHub: {GITHUB_REPO} (Weekly Auto-Update)",
+            font=("Segoe UI", 9, "bold"),
+            fg="#8BE9FD",
+            bg="#1E1E2E"
+        )
+        stats_lbl.pack(pady=(2, 4))
 
         tips_lbl = tk.Label(
             about_win, 
@@ -710,7 +883,7 @@ class DesktopDigitalClock:
             fg="#FFE066", 
             bg="#1E1E2E",
             justify="center",
-            wraplength=360
+            wraplength=370
         )
         tips_lbl.pack(pady=(2, 6))
 
@@ -732,8 +905,25 @@ class DesktopDigitalClock:
         )
         copy_lbl.pack(pady=(2, 10))
 
+        btn_frame = tk.Frame(about_win, bg="#1E1E2E")
+        btn_frame.pack()
+
+        upd_btn = tk.Button(
+            btn_frame,
+            text="Check for Updates",
+            width=16,
+            bg="#3B4261",
+            fg="#FFFFFF",
+            relief="flat",
+            activebackground="#4E577D",
+            activeforeground="#FFFFFF",
+            cursor="hand2",
+            command=lambda: self.check_for_updates(silent=False)
+        )
+        upd_btn.pack(side="left", padx=6)
+
         btn = tk.Button(
-            about_win, 
+            btn_frame, 
             text="OK", 
             width=12, 
             bg="#2B2D42", 
@@ -744,7 +934,7 @@ class DesktopDigitalClock:
             cursor="hand2",
             command=about_win.destroy
         )
-        btn.pack()
+        btn.pack(side="left", padx=6)
 
     def update_time(self):
         now = time.localtime()
