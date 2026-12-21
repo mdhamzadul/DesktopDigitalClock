@@ -2,7 +2,7 @@
 title Desktop Digital Clock - Build Tool
 echo ========================================================
 echo  Desktop Digital Clock - Automated PyInstaller Builder
-echo  Developed by AsR
+echo  Developed by Hamza
 echo ========================================================
 echo.
 
@@ -20,7 +20,7 @@ python -m pip install pystray pillow pyinstaller
 
 echo.
 echo [2/4] Building Portable Clock (DesktopDigitalClock_AsR.exe)...
-pyinstaller --clean --onefile --noconsole --icon clock.ico --add-data "clock.ico;." --name DesktopDigitalClock_AsR desktop_clock.py
+pyinstaller --clean --onefile --noconsole --icon clock.ico --add-data "clock.ico;." --exclude-module numpy --exclude-module scipy --exclude-module pandas --exclude-module matplotlib --exclude-module unittest --exclude-module pydoc --exclude-module doctest --exclude-module pdb --exclude-module lib2to3 --exclude-module sqlite3 --exclude-module test --name DesktopDigitalClock_AsR desktop_clock.py
 
 if not exist "dist\DesktopDigitalClock_AsR.exe" (
     echo [ERROR] Failed to build DesktopDigitalClock_AsR.exe!
@@ -33,7 +33,7 @@ echo [OK] Portable executable built successfully: DesktopDigitalClock_AsR.exe
 
 echo.
 echo [3/4] Building Setup Wizard (Setup_DesktopDigitalClock_AsR.exe)...
-pyinstaller --clean --onefile --noconsole --icon clock.ico --add-data "DesktopDigitalClock_AsR.exe;." --add-data "clock.ico;." --name Setup_DesktopDigitalClock_AsR installer.py
+pyinstaller --clean --onefile --noconsole --icon clock.ico --add-data "DesktopDigitalClock_AsR.exe;." --add-data "clock.ico;." --exclude-module numpy --exclude-module PIL --exclude-module pystray --exclude-module unittest --exclude-module pydoc --exclude-module doctest --exclude-module pdb --exclude-module lib2to3 --exclude-module sqlite3 --exclude-module test --name Setup_DesktopDigitalClock_AsR installer.py
 
 if not exist "dist\Setup_DesktopDigitalClock_AsR.exe" (
     echo [ERROR] Failed to build Setup_DesktopDigitalClock_AsR.exe!

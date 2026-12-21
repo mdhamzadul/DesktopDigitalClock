@@ -14,8 +14,10 @@ import urllib.error
 from PIL import Image
 import pystray
 
-APP_VERSION = "1.4.0"
+APP_VERSION = "1.5.0"
+LINKEDIN_URL = "https://www.linkedin.com/in/md-hamzadul-islam-29b1691b5/"
 GITHUB_REPO = "mdhamzadul/DesktopDigitalClock"
+GITHUB_URL = f"https://github.com/{GITHUB_REPO}"
 GITHUB_RELEASES_API = f"https://api.github.com/repos/{GITHUB_REPO}/releases"
 GITHUB_LATEST_API = f"{GITHUB_RELEASES_API}/latest"
 UPDATE_CHECK_INTERVAL_SECONDS = 7 * 24 * 3600  # Check once a week (7 days)
@@ -88,14 +90,16 @@ class DesktopDigitalClock:
         self.max_scale = 2.4
         
         # Default Settings
-        self.scale = 1.0
-        self.text_color = "#00FFCC"   # Neon Cyan
+        self.scale = 0.45
+        self.text_color = "#ffffff"   # White
         self.font_family = "Segoe UI" # Default Font
         self.is_24hr = False
         self.show_seconds = True      # Show/Hide seconds
         self.is_locked = False        # Lock position toggle
         self.always_on_top = True
-        self.bg_mode = "auto"         # Auto-detects wallpaper/screen luminance by default
+        self.bg_mode = "transparent_dark"
+        self.saved_x = 1737
+        self.saved_y = 968
         self.is_visible = True
         self.last_update_check = 0
         self._update_checking = False
@@ -258,7 +262,7 @@ class DesktopDigitalClock:
     # --- System Tray Integration ---
     def create_tray_menu(self):
         return pystray.Menu(
-            pystray.MenuItem("Desktop Digital Clock by AsR", lambda icon, item: None, enabled=False),
+            pystray.MenuItem("Desktop Digital Clock by Hamza", lambda icon, item: None, enabled=False),
             pystray.Menu.SEPARATOR,
             pystray.MenuItem("Show / Hide Clock", self.toggle_visibility_from_tray, default=True),
             pystray.MenuItem(lambda text: "✓ 24h Format" if self.is_24hr else "12h Format (AM/PM)", lambda icon, item: self.master.after(0, self.toggle_format)),
@@ -282,7 +286,7 @@ class DesktopDigitalClock:
             self.tray_icon = pystray.Icon(
                 "DesktopDigitalClock_AsR",
                 img,
-                "Desktop Digital Clock by AsR",
+                "Desktop Digital Clock by Hamza",
                 menu=self.create_tray_menu()
             )
             threading.Thread(target=self.tray_icon.run, daemon=True).start()
@@ -655,16 +659,16 @@ class DesktopDigitalClock:
             if os.path.exists(self.config_file):
                 with open(self.config_file, "r", encoding="utf-8") as f:
                     data = json.load(f)
-                    self.scale = data.get("scale", 1.0)
-                    self.text_color = data.get("text_color", "#00FFCC")
+                    self.scale = data.get("scale", 0.45)
+                    self.text_color = data.get("text_color", "#ffffff")
                     self.font_family = data.get("font_family", "Segoe UI")
                     self.is_24hr = data.get("is_24hr", False)
                     self.show_seconds = data.get("show_seconds", True)
                     self.is_locked = data.get("is_locked", False)
                     self.always_on_top = data.get("always_on_top", True)
-                    self.bg_mode = data.get("bg_mode", "auto")
-                    self.saved_x = data.get("x")
-                    self.saved_y = data.get("y")
+                    self.bg_mode = data.get("bg_mode", "transparent_dark")
+                    self.saved_x = data.get("x", 1737)
+                    self.saved_y = data.get("y", 968)
                     self.last_update_check = float(data.get("last_update_check", 0))
         except Exception:
             pass
@@ -828,16 +832,17 @@ class DesktopDigitalClock:
     def show_about(self):
         about_win = tk.Toplevel(self.root)
         about_win.title("About Desktop Digital Clock")
-        about_win.geometry("430x385")
+        w, h = 430, 385
+        sw = about_win.winfo_screenwidth()
+        sh = about_win.winfo_screenheight()
+        x = max(0, (sw - w) // 2)
+        y = max(0, (sh - h) // 2)
+        about_win.geometry(f"{w}x{h}+{x}+{y}")
         about_win.resizable(False, False)
         about_win.configure(bg="#1E1E2E")
         about_win.attributes("-topmost", True)
         about_win.transient(self.root)
         remove_from_taskbar(about_win)
-        
-        x = self.root.winfo_x() + 20
-        y = self.root.winfo_y() + 20
-        about_win.geometry(f"+{x}+{y}")
 
         title_lbl = tk.Label(
             about_win, 
@@ -867,14 +872,30 @@ class DesktopDigitalClock:
         )
         desc_lbl.pack(pady=(6, 4))
 
-        stats_lbl = tk.Label(
-            about_win,
-            text=f"🔗 GitHub: {GITHUB_REPO} (Weekly Auto-Update)",
-            font=("Segoe UI", 9, "bold"),
-            fg="#8BE9FD",
-            bg="#1E1E2E"
-        )
-        stats_lbl.pack(pady=(2, 4))
+        links_frame = tk.Frame(about_win, bg="#1E1E2E")
+        links_frame.pack(pady=(4, 6))
+
+        def _make_icon_badge(parent, bg_color, hover_color, text, url, font_spec=("Segoe UI", 11, "bold")):
+            badge = tk.Canvas(
+                parent,
+                width=36,
+                height=36,
+                bg="#1E1E2E",
+                highlightthickness=0,
+                cursor="hand2"
+            )
+            rect = badge.create_rectangle(2, 2, 34, 34, fill=bg_color, outline="#3B4261", width=1)
+            badge.create_text(18, 18, text=text, fill="#FFFFFF", font=font_spec)
+            badge.bind("<Button-1>", lambda e: webbrowser.open(url))
+            badge.bind("<Enter>", lambda e: badge.itemconfig(rect, fill=hover_color))
+            badge.bind("<Leave>", lambda e: badge.itemconfig(rect, fill=bg_color))
+            return badge
+
+        li_badge = _make_icon_badge(links_frame, "#0A66C2", "#004182", "in", LINKEDIN_URL)
+        li_badge.pack(side="left", padx=8)
+
+        gh_badge = _make_icon_badge(links_frame, "#24292F", "#3B4261", "GH", GITHUB_URL, ("Segoe UI", 10, "bold"))
+        gh_badge.pack(side="left", padx=8)
 
         tips_lbl = tk.Label(
             about_win, 
@@ -889,7 +910,7 @@ class DesktopDigitalClock:
 
         author_lbl = tk.Label(
             about_win, 
-            text="Developed & Signed by: AsR", 
+            text="Developed & Signed by: Hamza", 
             font=("Segoe UI", 11, "bold"), 
             fg="#55FFAA", 
             bg="#1E1E2E"
@@ -898,7 +919,7 @@ class DesktopDigitalClock:
 
         copy_lbl = tk.Label(
             about_win, 
-            text="Copyright © 2026 AsR. All rights reserved.", 
+            text="Copyright © 2026 Hamza. All rights reserved.", 
             font=("Segoe UI", 9), 
             fg="#777777", 
             bg="#1E1E2E"

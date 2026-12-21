@@ -5,11 +5,14 @@
   <br>
   <strong>A modern, frameless, lightweight floating digital clock widget for Windows desktop.</strong>
   <br>
-  <em>Developed & Signed by <strong>AsR</strong></em>
+  <em>Developed & Signed by <strong>Hamza</strong></em>
+  <br>
+  <a href="https://www.linkedin.com/in/md-hamzadul-islam-29b1691b5/"><img src="https://img.shields.io/badge/LinkedIn-0A66C2?style=for-the-badge&logo=linkedin&logoColor=white" alt="LinkedIn"></a>
+  <a href="https://github.com/mdhamzadul/DesktopDigitalClock"><img src="https://img.shields.io/badge/GitHub-181717?style=for-the-badge&logo=github&logoColor=white" alt="GitHub"></a>
 </p>
 
 <p align="center">
-  <a href="#-downloads"><img src="https://img.shields.io/badge/Release-v1.4.0-brightgreen?style=for-the-badge" alt="Release Version"></a>
+  <a href="#-downloads"><img src="https://img.shields.io/badge/Release-v1.5.0-brightgreen?style=for-the-badge" alt="Release Version"></a>
   <img src="https://img.shields.io/badge/Platform-Windows%2010%20%7C%2011-blue?style=for-the-badge&logo=windows" alt="Platform">
   <img src="https://img.shields.io/badge/Python-3.12-yellow?style=for-the-badge&logo=python" alt="Python">
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-lightgrey?style=for-the-badge" alt="License"></a>
@@ -62,8 +65,8 @@
 
 | ফাইল | ধরন | ডাউনলোড |
 | :--- | :--- | :--- |
-| **`Setup_DesktopDigitalClock_AsR.exe`** | 📦 **ফুল উইন্ডোজ ইনস্টলার** | [Direct Download (v1.4.0)](https://github.com/mdhamzadul/DesktopDigitalClock/releases/latest/download/Setup_DesktopDigitalClock_AsR.exe) |
-| **`DesktopDigitalClock_AsR.exe`** | ⚡ **পোর্টেবল ভার্সন (No Install)** | [Direct Download (v1.4.0)](https://github.com/mdhamzadul/DesktopDigitalClock/releases/latest/download/DesktopDigitalClock_AsR.exe) |
+| **`Setup_DesktopDigitalClock_AsR.exe`** | 📦 **ফুল উইন্ডোজ ইনস্টলার** | [Direct Download (v1.5.0)](https://github.com/mdhamzadul/DesktopDigitalClock/releases/latest/download/Setup_DesktopDigitalClock_AsR.exe) |
+| **`DesktopDigitalClock_AsR.exe`** | ⚡ **পোর্টেবল ভার্সন (No Install)** | [Direct Download (v1.5.0)](https://github.com/mdhamzadul/DesktopDigitalClock/releases/latest/download/DesktopDigitalClock_AsR.exe) |
 
 👉 **অথবা [Releases](https://github.com/mdhamzadul/DesktopDigitalClock/releases) পেজ থেকেও সরাসরি নামিয়ে নিতে পারবেন।**
 
@@ -137,4 +140,4 @@ DesktopDigitalClock/
 
 ## 📜 License
 This project is licensed under the [MIT License](LICENSE) — free for personal, educational, and commercial use.  
-Developed & Signed by **AsR**. All rights reserved.
+Developed & Signed by **Hamza**. All rights reserved.

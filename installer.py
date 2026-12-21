@@ -52,7 +52,7 @@ class SetupWizard(tk.Tk):
         
         self.create_desktop_shortcut = tk.BooleanVar(value=True)
         self.create_start_shortcut = tk.BooleanVar(value=True)
-        self.autostart = tk.BooleanVar(value=False)
+        self.autostart = tk.BooleanVar(value=True)
         self.launch_app = tk.BooleanVar(value=True)
         
         self.current_page = 0
@@ -95,7 +95,7 @@ class SetupWizard(tk.Tk):
         
         tk.Label(side, text="🕒", font=("Segoe UI", 48), fg="#00FFCC", bg="#1E1E2E").pack(pady=(40, 10))
         tk.Label(side, text="Desktop\nDigital Clock", font=("Segoe UI", 13, "bold"), fg="#FFFFFF", bg="#1E1E2E").pack()
-        tk.Label(side, text="by AsR", font=("Segoe UI", 10, "italic"), fg="#55FFAA", bg="#1E1E2E").pack(pady=(4, 0))
+        tk.Label(side, text="by Hamza", font=("Segoe UI", 10, "italic"), fg="#55FFAA", bg="#1E1E2E").pack(pady=(4, 0))
         return side
 
     # --- Page 0: Welcome ---
@@ -107,7 +107,7 @@ class SetupWizard(tk.Tk):
         right.pack(side="right", fill="both", expand=True)
         
         tk.Label(right, text="Welcome to the Desktop\nDigital Clock Setup Wizard", font=("Segoe UI", 14, "bold"), justify="left", bg="#FFFFFF").pack(anchor="w")
-        tk.Label(right, text="\nThis will install Desktop Digital Clock by AsR on your computer.\n\nIt is recommended that you close all other applications before continuing.\n\nClick Next to continue, or Cancel to exit Setup.", font=("Segoe UI", 9), justify="left", bg="#FFFFFF", wraplength=310).pack(anchor="w")
+        tk.Label(right, text="\nThis will install Desktop Digital Clock by Hamza on your computer.\n\nIt is recommended that you close all other applications before continuing.\n\nClick Next to continue, or Cancel to exit Setup.", font=("Segoe UI", 9), justify="left", bg="#FFFFFF", wraplength=310).pack(anchor="w")
         return page
 
     # --- Page 1: Destination ---
@@ -176,7 +176,7 @@ class SetupWizard(tk.Tk):
         summary = (
             f"Destination location:\n  {self.dest_dir.get()}\n\n"
             f"Selected tasks:\n{tasks_str}\n\n"
-            f"Publisher:\n  AsR\n\n"
+            f"Publisher:\n  Hamza\n\n"
             "Click Install to continue with the installation."
         )
         self.lbl_summary.config(text=summary)
@@ -202,7 +202,7 @@ class SetupWizard(tk.Tk):
         right.pack(side="right", fill="both", expand=True)
         
         tk.Label(right, text="Completing the Desktop\nDigital Clock Setup", font=("Segoe UI", 14, "bold"), justify="left", bg="#FFFFFF").pack(anchor="w")
-        tk.Label(right, text="\nDesktop Digital Clock has been successfully installed on your computer.\n\nDeveloped & Signed by AsR.\n", font=("Segoe UI", 9), justify="left", bg="#FFFFFF", wraplength=310).pack(anchor="w")
+        tk.Label(right, text="\nDesktop Digital Clock has been successfully installed on your computer.\n\nDeveloped & Signed by Hamza.\n", font=("Segoe UI", 9), justify="left", bg="#FFFFFF", wraplength=310).pack(anchor="w")
         
         tk.Checkbutton(right, text="Launch Desktop Digital Clock now", variable=self.launch_app, font=("Segoe UI", 9), bg="#FFFFFF", activebackground="#FFFFFF").pack(anchor="w", pady=15)
         return page
@@ -320,7 +320,7 @@ rmdir /s /q "{target_dir}" >nul 2>&1
             with open(uninst_vbs, "w", encoding="utf-8") as f:
                 f.write(f'''Set WshShell = CreateObject("WScript.Shell")
 WshShell.Run chr(34) & "{uninst_bat}" & chr(34), 0, True
-MsgBox "Desktop Digital Clock by AsR has been uninstalled successfully.", 64, "Desktop Digital Clock"
+MsgBox "Desktop Digital Clock by Hamza has been uninstalled successfully.", 64, "Desktop Digital Clock"
 ''')
 
             # Register in Windows Add/Remove Programs (silent uninstall via wscript)
@@ -342,7 +342,7 @@ sLinkFile = "{lnk_path}"
 Set oLink = oWS.CreateShortcut(sLinkFile)
 oLink.TargetPath = "{target}"
 oLink.WorkingDirectory = "{work_dir}"
-oLink.Description = "Desktop Digital Clock by AsR"
+oLink.Description = "Desktop Digital Clock by Hamza"
 oLink.Save
 '''
         vbs_path = os.path.join(os.environ.get("TEMP", "C:\\"), "create_lnk.vbs")
@@ -359,8 +359,8 @@ oLink.Save
             reg_path = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\DesktopDigitalClock_AsR"
             key = winreg.CreateKey(winreg.HKEY_CURRENT_USER, reg_path)
             winreg.SetValueEx(key, "DisplayName", 0, winreg.REG_SZ, "Desktop Digital Clock")
-            winreg.SetValueEx(key, "DisplayVersion", 0, winreg.REG_SZ, "1.4.0")
-            winreg.SetValueEx(key, "Publisher", 0, winreg.REG_SZ, "AsR")
+            winreg.SetValueEx(key, "DisplayVersion", 0, winreg.REG_SZ, "1.5.0")
+            winreg.SetValueEx(key, "Publisher", 0, winreg.REG_SZ, "Hamza")
             winreg.SetValueEx(key, "DisplayIcon", 0, winreg.REG_SZ, exe_path)
             winreg.SetValueEx(key, "InstallLocation", 0, winreg.REG_SZ, install_dir)
             winreg.SetValueEx(key, "UninstallString", 0, winreg.REG_SZ, f'wscript.exe "{uninst_vbs}"')
