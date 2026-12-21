@@ -799,10 +799,10 @@ class DesktopDigitalClock:
 
                 current_exe = sys.executable
                 bat_path = os.path.join(tmp_dir, "update_desktop_clock_asr.bat")
-                pid = os.getpid()
+                exe_name = os.path.basename(current_exe)
                 bat_content = (
                     "@echo off\n"
-                    f"taskkill /PID {pid} /F >nul 2>&1\n"
+                    f'taskkill /IM "{exe_name}" /F >nul 2>&1\n'
                     "ping 127.0.0.1 -n 3 >nul\n"
                     f'copy /y "{new_exe}" "{current_exe}" >nul\n'
                     f'del /f /q "{new_exe}" >nul 2>&1\n'
@@ -812,8 +812,13 @@ class DesktopDigitalClock:
                 with open(bat_path, "w", encoding="utf-8") as bf:
                     bf.write(bat_content)
 
+                clean_env = os.environ.copy()
+                for var in ("_MEIPASS2", "_PYI_APPLICATION_HOME_DIR", "TCL_LIBRARY", "TK_LIBRARY"):
+                    clean_env.pop(var, None)
+
                 subprocess.Popen(
                     ["cmd", "/c", bat_path],
+                    env=clean_env,
                     creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000)
                 )
                 self.master.after(0, self.exit_app)

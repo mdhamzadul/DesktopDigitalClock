@@ -17,10 +17,14 @@ def run_silent(cmd, wait=True, cwd=None):
         si = subprocess.STARTUPINFO()
         si.dwFlags |= subprocess.STARTF_USESHOWWINDOW
         si.wShowWindow = 0  # SW_HIDE (No console window)
+        env = os.environ.copy()
+        for var in ("_MEIPASS2", "_PYI_APPLICATION_HOME_DIR", "TCL_LIBRARY", "TK_LIBRARY"):
+            env.pop(var, None)
         kwargs = {
             "creationflags": subprocess.CREATE_NO_WINDOW,
             "startupinfo": si,
-            "cwd": cwd
+            "cwd": cwd,
+            "env": env
         }
         if wait:
             kwargs["capture_output"] = True
