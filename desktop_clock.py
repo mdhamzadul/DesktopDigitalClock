@@ -11,16 +11,51 @@ import tempfile
 import subprocess
 import urllib.request
 import urllib.error
-from PIL import Image
+from PIL import Image, ImageDraw, ImageFont
 import pystray
 
 APP_VERSION = "1.5.0"
+DEFAULT_TEXT_COLOR = "#0891B2"
 LINKEDIN_URL = "https://www.linkedin.com/in/md-hamzadul-islam-29b1691b5/"
 GITHUB_REPO = "mdhamzadul/DesktopDigitalClock"
 GITHUB_URL = f"https://github.com/{GITHUB_REPO}"
 GITHUB_RELEASES_API = f"https://api.github.com/repos/{GITHUB_REPO}/releases"
 GITHUB_LATEST_API = f"{GITHUB_RELEASES_API}/latest"
 UPDATE_CHECK_INTERVAL_SECONDS = 7 * 24 * 3600  # Check once a week (7 days)
+
+# Semantic Design Tokens (CSS-variable style) for adaptive Light, Dark, and Card themes
+THEME_TOKENS = {
+    "dark": {
+        "surface": "#101216",
+        "chroma": "#101216",
+        "text_primary": "#FFFFFF",
+        "text_secondary": "#F1F5F9",
+        "grip_muted": "#64748B",
+        "border": "#101216",
+        "border_width": 0,
+        "alpha": 1.0,
+    },
+    "light": {
+        "surface": "#FFFFFF",
+        "chroma": "#FFFFFF",
+        "text_primary": "#111827",
+        "text_secondary": "#1E293B",
+        "grip_muted": "#64748B",
+        "border": "#FFFFFF",
+        "border_width": 0,
+        "alpha": 1.0,
+    },
+    "card": {
+        "surface": "#151722",
+        "chroma": "#000001",
+        "text_primary": "#FFFFFF",
+        "text_secondary": "#D8DCE5",
+        "grip_muted": "#4E5569",
+        "border": "#2A2F40",
+        "border_width": 1,
+        "alpha": 0.92,
+    },
+}
 
 def parse_version(version_str):
     """Convert version tag like 'v1.4.0' to comparable tuple (1, 4, 0)."""
@@ -35,14 +70,110 @@ def parse_version(version_str):
 GWL_EXSTYLE = -20
 WS_EX_TOOLWINDOW = 0x00000080
 WS_EX_APPWINDOW = 0x00040000
+WS_EX_LAYERED = 0x00080000
+ULW_ALPHA = 0x00000002
+AC_SRC_OVER = 0x00
+AC_SRC_ALPHA = 0x01
+DIB_RGB_COLORS = 0
+BI_RGB = 0
 ERROR_ALREADY_EXISTS = 183
 REG_RUN_PATH = r"Software\Microsoft\Windows\CurrentVersion\Run"
 REG_RUN_NAME = "DesktopDigitalClock_AsR"
+
+FONT_FILES = {
+    "Segoe UI": ("segoeuib.ttf", "segoeui.ttf"),
+    "Consolas": ("consolab.ttf", "consola.ttf"),
+    "Bahnschrift": ("bahnschrift.ttf", "bahnschrift.ttf"),
+    "Arial": ("arialbd.ttf", "arial.ttf"),
+}
+
+
+class POINT(ctypes.Structure):
+    _fields_ = [("x", ctypes.c_long), ("y", ctypes.c_long)]
+
+
+class SIZE(ctypes.Structure):
+    _fields_ = [("cx", ctypes.c_long), ("cy", ctypes.c_long)]
+
+
+class BLENDFUNCTION(ctypes.Structure):
+    _fields_ = [
+        ("BlendOp", ctypes.c_ubyte),
+        ("BlendFlags", ctypes.c_ubyte),
+        ("SourceConstantAlpha", ctypes.c_ubyte),
+        ("AlphaFormat", ctypes.c_ubyte),
+    ]
+
+
+class BITMAPINFOHEADER(ctypes.Structure):
+    _fields_ = [
+        ("biSize", ctypes.c_uint32),
+        ("biWidth", ctypes.c_int32),
+        ("biHeight", ctypes.c_int32),
+        ("biPlanes", ctypes.c_uint16),
+        ("biBitCount", ctypes.c_uint16),
+        ("biCompression", ctypes.c_uint32),
+        ("biSizeImage", ctypes.c_uint32),
+        ("biXPelsPerMeter", ctypes.c_int32),
+        ("biYPelsPerMeter", ctypes.c_int32),
+        ("biClrUsed", ctypes.c_uint32),
+        ("biClrImportant", ctypes.c_uint32),
+    ]
+
+
+def hex_to_rgb(hex_color):
+    h = str(hex_color).lstrip("#")
+    if len(h) == 3:
+        h = "".join(c * 2 for c in h)
+    try:
+        return (int(h[0:2], 16), int(h[2:4], 16), int(h[4:6], 16))
+    except Exception:
+        return (8, 145, 178)
+
+
+def load_pil_font(family, px_size, bold=False):
+    pair = FONT_FILES.get(family, FONT_FILES["Segoe UI"])
+    fname = pair[0] if bold else pair[1]
+    fonts_dir = os.path.join(os.environ.get("WINDIR", r"C:\Windows"), "Fonts")
+    path = os.path.join(fonts_dir, fname)
+    try:
+        return ImageFont.truetype(path, max(8, int(px_size)))
+    except Exception:
+        try:
+            return ImageFont.truetype(os.path.join(fonts_dir, "segoeui.ttf"), max(8, int(px_size)))
+        except Exception:
+            return ImageFont.load_default()
 
 def resource_path(relative_path):
     if hasattr(sys, '_MEIPASS'):
         return os.path.join(sys._MEIPASS, relative_path)
     return os.path.join(os.path.abspath("."), relative_path)
+
+def setup_layered_toolwindow(window):
+    """Configure window as a layered toolwindow (no taskbar icon, supports per-pixel alpha)."""
+    try:
+        window.update_idletasks()
+        user32 = ctypes.windll.user32
+        try:
+            hwnd = int(window.wm_frame(), 16)
+        except Exception:
+            hwnd = user32.GetParent(window.winfo_id())
+            if not hwnd:
+                hwnd = window.winfo_id()
+
+        style = user32.GetWindowLongW(hwnd, GWL_EXSTYLE)
+        style = (style | WS_EX_TOOLWINDOW | WS_EX_LAYERED) & ~WS_EX_APPWINDOW
+        user32.SetWindowLongW(hwnd, GWL_EXSTYLE, style)
+
+        SWP_NOSIZE = 0x0001
+        SWP_NOMOVE = 0x0002
+        SWP_NOZORDER = 0x0004
+        SWP_FRAMECHANGED = 0x0020
+        user32.SetWindowPos(hwnd, 0, 0, 0, 0, 0, SWP_NOSIZE | SWP_NOMOVE | SWP_NOZORDER | SWP_FRAMECHANGED)
+        return hwnd
+    except Exception:
+        return None
+
 
 def remove_from_taskbar(window):
     """Guarantees the window will never appear on the Windows Taskbar."""
@@ -55,12 +186,11 @@ def remove_from_taskbar(window):
             hwnd = user32.GetParent(window.winfo_id())
             if not hwnd:
                 hwnd = window.winfo_id()
-                
+
         style = user32.GetWindowLongW(hwnd, GWL_EXSTYLE)
         style = (style | WS_EX_TOOLWINDOW) & ~WS_EX_APPWINDOW
         user32.SetWindowLongW(hwnd, GWL_EXSTYLE, style)
-        
-        # Notify Windows Shell to update taskbar state immediately
+
         SWP_NOSIZE = 0x0001
         SWP_NOMOVE = 0x0002
         SWP_NOZORDER = 0x0004
@@ -91,15 +221,15 @@ class DesktopDigitalClock:
         
         # Default Settings
         self.scale = 0.45
-        self.text_color = "#ffffff"   # White
+        self.text_color = DEFAULT_TEXT_COLOR
         self.font_family = "Segoe UI" # Default Font
         self.is_24hr = False
         self.show_seconds = True      # Show/Hide seconds
         self.is_locked = False        # Lock position toggle
         self.always_on_top = True
-        self.bg_mode = "transparent_dark"
-        self.saved_x = 1737
-        self.saved_y = 968
+        self.bg_mode = "transparent_light"
+        self.saved_x = 1740
+        self.saved_y = 974
         self.is_visible = True
         self.last_update_check = 0
         self._update_checking = False
@@ -113,64 +243,32 @@ class DesktopDigitalClock:
         self.load_config()
 
         self.root.attributes("-topmost", self.always_on_top)
+        self.root.configure(bg="#000000")
 
-        # Container Frame
-        self.frame = tk.Frame(
-            self.root, 
-            padx=int(self.base_pad_x * self.scale), 
-            pady=int(self.base_pad_y * self.scale)
-        )
-        self.frame.pack(padx=2, pady=2)
-
-        # Time Label
-        self.time_label = tk.Label(
-            self.frame, 
-            font=(self.font_family, int(self.base_time_size * self.scale), "bold"), 
-            fg=self.text_color,
-            cursor="fleur" if not self.is_locked else "arrow"
-        )
-        self.time_label.pack()
-
-        # Date Label
-        self.date_label = tk.Label(
-            self.frame, 
-            font=(self.font_family, max(8, int(self.base_date_size * self.scale))),
-            cursor="fleur" if not self.is_locked else "arrow"
-        )
-        self.date_label.pack(pady=(0, 2))
-
-        # Resize grip handle at bottom-right corner (⤡) - Hidden by default, shows on hover
-        self.grip = tk.Label(
-            self.frame,
-            text="⤡",
-            font=("Segoe UI", max(8, int(10 * self.scale))),
-            cursor="size_nw_se"
-        )
-
-        # Apply Background Style & Transparency
-        self.apply_bg_mode(self.bg_mode, save=False)
-
-        # Mouse Drag & Move Bindings
+        # Layered Per-Pixel Alpha state (eliminates all font-edge color fringing)
+        self._hwnd = None
+        self._hovering = False
+        self._resizing = False
         self._offset_x = 0
         self._offset_y = 0
-        for widget in (self.frame, self.time_label, self.date_label):
-            widget.bind("<ButtonPress-1>", self.start_move)
-            widget.bind("<B1-Motion>", self.do_move)
-            widget.bind("<ButtonRelease-1>", self.end_move)
-            widget.bind("<Button-3>", self.show_context_menu)
-            widget.bind("<Double-Button-1>", self.on_double_click)
+        self._win_w = 220
+        self._win_h = 80
+        self._last_time_str = ""
+        self._last_date_str = ""
+        try:
+            self._dpi = self.root.winfo_fpixels("1i")
+        except Exception:
+            self._dpi = 96.0
 
-        # Hover-only visibility for Resize Grip (shows only when mouse is over clock)
-        for w in (self.root, self.frame, self.time_label, self.date_label):
-            w.bind("<Enter>", self.show_grip, add="+")
-            w.bind("<Leave>", self.hide_grip, add="+")
-
-        # Mouse Resize Bindings on Grip
-        self.grip.bind("<ButtonPress-1>", self.start_resize)
-        self.grip.bind("<B1-Motion>", self.do_resize)
-        self.grip.bind("<ButtonRelease-1>", self.end_resize)
-        self.grip.bind("<Enter>", lambda e: self.grip.config(fg=self.text_color))
-        self.grip.bind("<Leave>", lambda e: self.update_grip_color())
+        # Mouse & Hover Bindings directly on the layered window
+        self.root.bind("<ButtonPress-1>", self.on_left_press)
+        self.root.bind("<B1-Motion>", self.on_left_drag)
+        self.root.bind("<ButtonRelease-1>", self.on_left_release)
+        self.root.bind("<Motion>", self.on_mouse_motion)
+        self.root.bind("<Button-3>", self.show_context_menu)
+        self.root.bind("<Double-Button-1>", self.on_double_click)
+        self.root.bind("<Enter>", self.show_grip)
+        self.root.bind("<Leave>", self.hide_grip)
 
         # Global Keyboard Shortcuts
         self.root.bind("<Control-plus>", lambda e: self.change_scale(0.1))
@@ -178,15 +276,10 @@ class DesktopDigitalClock:
         self.root.bind("<Control-minus>", lambda e: self.change_scale(-0.1))
         self.root.bind("<Control-0>", lambda e: self.set_scale(1.0))
 
-        # Initial positioning
+        # Initial positioning & layered toolwindow setup
         self.apply_position()
-        self.update_time()
-
-        # One-time background check at startup, and a single follow-up check after 2 minutes (then fixed)
-        self.master.after(120000, self.check_auto_bg_once)
-
-        # Remove window from Windows Taskbar completely
-        remove_from_taskbar(self.root)
+        self._hwnd = setup_layered_toolwindow(self.root)
+        self._update_time_loop()
 
         # Start System Tray Icon
         self.tray_icon = None
@@ -238,20 +331,14 @@ class DesktopDigitalClock:
     # --- Lock Position ---
     def toggle_lock_position(self):
         self.is_locked = not self.is_locked
-        cursor = "arrow" if self.is_locked else "fleur"
-        for w in (self.frame, self.time_label, self.date_label):
-            try:
-                w.config(cursor=cursor)
-            except Exception:
-                pass
-        if self.is_locked:
-            self.grip.place_forget()
+        self.root.config(cursor="arrow" if self.is_locked else "fleur")
+        self.render_clock(force=True)
         self.save_config()
 
     # --- Toggle Seconds ---
     def toggle_seconds(self):
         self.show_seconds = not self.show_seconds
-        self.update_time()
+        self.render_clock(force=True)
         self.save_config()
 
     # --- Font Family Selection ---
@@ -269,6 +356,7 @@ class DesktopDigitalClock:
             pystray.MenuItem(lambda text: "✓ Show Seconds" if self.show_seconds else "Show Seconds", lambda icon, item: self.master.after(0, self.toggle_seconds)),
             pystray.MenuItem(lambda text: "🔒 Lock Position" if self.is_locked else "Lock Position", lambda icon, item: self.master.after(0, self.toggle_lock_position)),
             pystray.MenuItem(lambda text: "✓ Start with Windows" if self.is_autostart_enabled() else "Start with Windows", lambda icon, item: self.master.after(0, self.toggle_autostart)),
+            pystray.MenuItem("Default Color (#0891B2)", lambda icon, item: self.master.after(0, self.reset_default_color)),
             pystray.MenuItem("Change Color", lambda icon, item: self.master.after(0, self.pick_color)),
             pystray.Menu.SEPARATOR,
             pystray.MenuItem("Check for Updates", lambda icon, item: self.master.after(0, lambda: self.check_for_updates(silent=False))),
@@ -302,7 +390,8 @@ class DesktopDigitalClock:
     def show_clock(self):
         self.root.deiconify()
         self.root.attributes("-topmost", self.always_on_top)
-        remove_from_taskbar(self.root)
+        self._hwnd = setup_layered_toolwindow(self.root)
+        self.render_clock(force=True)
         self.is_visible = True
 
     def hide_clock(self):
@@ -326,133 +415,175 @@ class DesktopDigitalClock:
         self.master.destroy()
 
     # --- Hover-only Grip Logic ---
-    def show_grip(self, event=None):
+    def _in_grip_zone(self, x, y):
         if self.is_locked:
+            return False
+        return x >= self._win_w - 22 and y >= self._win_h - 22
+
+    def show_grip(self, event=None):
+        if self.is_locked or self._hovering:
             return
-        self.grip.place(relx=1.0, rely=1.0, anchor="se", x=-2, y=-2)
-        self.grip.lift()
+        self._hovering = True
+        self.render_clock(force=True)
 
     def hide_grip(self, event=None):
-        try:
-            x, y = self.root.winfo_pointerxy()
-            rx, ry = self.root.winfo_rootx(), self.root.winfo_rooty()
-            rw, rh = self.root.winfo_width(), self.root.winfo_height()
-            if not (rx <= x <= rx + rw and ry <= y <= ry + rh):
-                self.grip.place_forget()
-        except Exception:
-            self.grip.place_forget()
+        if not self._hovering:
+            return
+        self._hovering = False
+        self.render_clock(force=True)
 
-    # --- Background Styles & Clean Antialiasing ---
-    def check_auto_bg_once(self):
-        """Single follow-up check 2 minutes after startup, then permanently fixed."""
-        if self.bg_mode == "auto":
-            self.apply_bg_mode("auto", save=False)
+    def on_mouse_motion(self, event):
+        if self.is_locked:
+            self.root.config(cursor="arrow")
+        elif self._in_grip_zone(event.x, event.y):
+            self.root.config(cursor="size_nw_se")
+        else:
+            self.root.config(cursor="fleur")
 
-    def detect_background_is_light(self):
-        """Returns True if the desktop area under the clock is bright/white, False if dark."""
-        try:
-            import winreg
-            wp_path = None
-            try:
-                with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Control Panel\Desktop") as k:
-                    wp_path = winreg.QueryValueEx(k, "WallPaper")[0]
-            except Exception:
-                pass
+    # --- Per-Pixel Alpha Layered Renderer ---
+    def get_effective_theme_key(self):
+        """Resolve current bg_mode into a semantic THEME_TOKENS key ('light', 'dark', or 'card')."""
+        if self.bg_mode == "card":
+            return "card"
+        if self.bg_mode == "transparent_light":
+            return "light"
+        return "dark"
 
-            if wp_path and os.path.exists(wp_path):
-                with Image.open(wp_path) as im:
-                    sw = self.root.winfo_screenwidth()
-                    sh = self.root.winfo_screenheight()
-                    if sw > 0 and sh > 0:
-                        iw, ih = im.size
-                        cx = max(0, min(sw - 10, self.root.winfo_x()))
-                        cy = max(0, min(sh - 10, self.root.winfo_y()))
-                        cw = max(20, self.root.winfo_width())
-                        ch = max(20, self.root.winfo_height())
-                        
-                        box = (
-                            int(cx / sw * iw),
-                            int(cy / sh * ih),
-                            min(iw, int((cx + cw) / sw * iw)),
-                            min(ih, int((cy + ch) / sh * ih))
-                        )
-                        if box[2] > box[0] and box[3] > box[1]:
-                            crop = im.crop(box)
-                        else:
-                            crop = im
-                        
-                        thumb = crop.resize((15, 15))
-                        pixels = list(thumb.getdata())
-                        avg_lum = sum(0.299 * p[0] + 0.587 * p[1] + 0.114 * p[2] for p in pixels) / len(pixels)
-                        return avg_lum > 130
-        except Exception:
-            pass
-
-        # Fallback: check Windows system theme (1 = Light, 0 = Dark)
-        try:
-            import winreg
-            with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize") as k:
-                val = winreg.QueryValueEx(k, "AppsUseLightTheme")[0]
-                return val == 1
-        except Exception:
-            return False
+    def get_theme_tokens(self):
+        return THEME_TOKENS[self.get_effective_theme_key()]
 
     def apply_bg_mode(self, mode, save=True):
-        self.bg_mode = mode
-        effective_mode = mode
-        if mode == "auto":
-            effective_mode = "transparent_light" if self.detect_background_is_light() else "transparent_dark"
-
-        if effective_mode == "card":
-            chroma = "#000001"
-            card_bg = "#151722"
-            self.root.configure(bg=chroma)
-            try:
-                self.root.wm_attributes("-transparentcolor", chroma)
-                self.root.attributes("-alpha", 0.92)
-            except Exception:
-                pass
-            self.frame.configure(bg=card_bg, highlightthickness=1, highlightbackground="#2A2F40")
-            self.time_label.configure(bg=card_bg)
-            self.date_label.configure(bg=card_bg, fg="#D8DCE5")
-            self.grip.configure(bg=card_bg, fg="#4E5569")
-        elif effective_mode == "transparent_light":
-            bg = "#FFFFFF"
-            self.root.configure(bg=bg)
-            try:
-                self.root.wm_attributes("-transparentcolor", bg)
-                self.root.attributes("-alpha", 1.0)
-            except Exception:
-                pass
-            self.frame.configure(bg=bg, highlightthickness=0)
-            self.time_label.configure(bg=bg)
-            self.date_label.configure(bg=bg, fg="#22252C")
-            self.grip.configure(bg=bg, fg="#999999")
-        else: # transparent_dark
-            bg = "#101216"
-            self.root.configure(bg=bg)
-            try:
-                self.root.wm_attributes("-transparentcolor", bg)
-                self.root.attributes("-alpha", 1.0)
-            except Exception:
-                pass
-            self.frame.configure(bg=bg, highlightthickness=0)
-            self.time_label.configure(bg=bg)
-            self.date_label.configure(bg=bg, fg="#D8DCE5")
-            self.grip.configure(bg=bg, fg="#454D5A")
-
-        self.root.update_idletasks()
+        self.bg_mode = "transparent_light" if mode == "auto" else mode
+        self.render_clock(force=True)
         if save:
             self.save_config()
 
-    def update_grip_color(self):
-        is_light = (self.bg_mode == "transparent_light") or (self.bg_mode == "auto" and self.detect_background_is_light())
-        if self.bg_mode == "card":
-            self.grip.config(fg="#4E5569")
-        elif is_light:
-            self.grip.config(fg="#999999")
+    def _get_time_date_strings(self):
+        now = time.localtime()
+        if self.is_24hr:
+            fmt = "%H:%M:%S" if self.show_seconds else "%H:%M"
         else:
-            self.grip.config(fg="#454D5A")
+            fmt = "%I:%M:%S %p" if self.show_seconds else "%I:%M %p"
+        return time.strftime(fmt, now), time.strftime("%a, %d %b %Y", now)
+
+    def render_clock(self, force=False):
+        t_str, d_str = self._get_time_date_strings()
+        if not force and t_str == self._last_time_str and d_str == self._last_date_str:
+            return
+        self._last_time_str = t_str
+        self._last_date_str = d_str
+
+        if not self._hwnd:
+            self._hwnd = setup_layered_toolwindow(self.root)
+        if not self._hwnd:
+            return
+
+        tokens = self.get_theme_tokens()
+        px_scale = self._dpi / 72.0
+        time_px = max(18, int(self.base_time_size * self.scale * px_scale))
+        date_px = max(13, int(self.base_date_size * self.scale * px_scale))
+        pad_x = max(8, int(self.base_pad_x * self.scale))
+        pad_y = max(6, int(self.base_pad_y * self.scale))
+        gap = max(5, int(6 * self.scale))
+
+        time_font = load_pil_font(self.font_family, time_px, bold=True)
+        date_font = load_pil_font(self.font_family, date_px, bold=True)
+
+        dummy = Image.new("RGBA", (1, 1))
+        ddraw = ImageDraw.Draw(dummy)
+        tb = ddraw.textbbox((0, 0), t_str, font=time_font)
+        db = ddraw.textbbox((0, 0), d_str, font=date_font)
+        tw, th = tb[2] - tb[0], tb[3] - tb[1]
+        dw, dh = db[2] - db[0], db[3] - db[1]
+
+        w = max(tw, dw) + pad_x * 2 + 6
+        h = th + gap + dh + pad_y * 2 + 6
+
+        # alpha=1 background is visually invisible (0.4%) yet catches all mouse clicks/drags
+        bg_fill = (0, 0, 0, 1)
+        img = Image.new("RGBA", (w, h), bg_fill)
+        draw = ImageDraw.Draw(img)
+
+        if self.bg_mode == "card":
+            card_rgb = hex_to_rgb(tokens["surface"])
+            border_rgb = hex_to_rgb(tokens["border"])
+            draw.rounded_rectangle(
+                [1, 1, w - 2, h - 2],
+                radius=max(8, int(14 * self.scale)),
+                fill=card_rgb + (int(255 * tokens["alpha"]),),
+                outline=border_rgb + (255,),
+                width=1,
+            )
+
+        time_rgb = hex_to_rgb(self.text_color)
+        date_rgb = time_rgb
+
+        tx = (w - tw) // 2 - tb[0]
+        ty = pad_y - tb[1]
+        dx = (w - dw) // 2 - db[0]
+        dy = pad_y + th + gap - db[1]
+
+        draw.text((tx, ty), t_str, font=time_font, fill=time_rgb + (255,))
+        draw.text((dx, dy), d_str, font=date_font, fill=date_rgb + (255,))
+
+        if self._hovering and not self.is_locked:
+            grip_rgb = hex_to_rgb(tokens["grip_muted"])
+            draw.line([(w - 13, h - 4), (w - 4, h - 13)], fill=grip_rgb + (230,), width=2)
+            draw.line([(w - 8, h - 4), (w - 4, h - 8)], fill=grip_rgb + (230,), width=2)
+
+        premul = img.convert("RGBa")
+        r, g, b, a = premul.split()
+        bgra_bytes = Image.merge("RGBA", (b, g, r, a)).tobytes()
+
+        if w != self._win_w or h != self._win_h:
+            self._win_w, self._win_h = w, h
+            x, y = self.root.winfo_x(), self.root.winfo_y()
+            self.root.geometry(f"{w}x{h}+{x}+{y}")
+        else:
+            x, y = self.root.winfo_x(), self.root.winfo_y()
+
+        user32 = ctypes.windll.user32
+        gdi32 = ctypes.windll.gdi32
+
+        screen_dc = user32.GetDC(0)
+        mem_dc = gdi32.CreateCompatibleDC(screen_dc)
+
+        bmi = BITMAPINFOHEADER()
+        bmi.biSize = ctypes.sizeof(BITMAPINFOHEADER)
+        bmi.biWidth = w
+        bmi.biHeight = -h  # Top-down DIB
+        bmi.biPlanes = 1
+        bmi.biBitCount = 32
+        bmi.biCompression = BI_RGB
+
+        bits = ctypes.c_void_p()
+        hbmp = gdi32.CreateDIBSection(mem_dc, ctypes.byref(bmi), DIB_RGB_COLORS, ctypes.byref(bits), None, 0)
+        if hbmp:
+            ctypes.memmove(bits, bgra_bytes, len(bgra_bytes))
+            old_bmp = gdi32.SelectObject(mem_dc, hbmp)
+
+            pt_dst = POINT(x, y)
+            sz = SIZE(w, h)
+            pt_src = POINT(0, 0)
+            blend = BLENDFUNCTION(AC_SRC_OVER, 0, 255, AC_SRC_ALPHA)
+
+            user32.UpdateLayeredWindow(
+                self._hwnd,
+                screen_dc,
+                ctypes.byref(pt_dst),
+                ctypes.byref(sz),
+                mem_dc,
+                ctypes.byref(pt_src),
+                0,
+                ctypes.byref(blend),
+                ULW_ALPHA,
+            )
+
+            gdi32.SelectObject(mem_dc, old_bmp)
+            gdi32.DeleteObject(hbmp)
+
+        gdi32.DeleteDC(mem_dc)
+        user32.ReleaseDC(0, screen_dc)
 
     # --- Position Management (Multi-Monitor aware) ---
     def apply_position(self):
@@ -480,7 +611,34 @@ class DesktopDigitalClock:
             
         self.root.geometry(f"+{int(x)}+{int(y)}")
 
-    # --- Drag & Move ---
+    # --- Drag, Move & Resize ---
+    def on_left_press(self, event):
+        if self.is_locked:
+            return
+        if self._in_grip_zone(event.x, event.y):
+            self._resizing = True
+            self.start_resize(event)
+        else:
+            self._resizing = False
+            self.start_move(event)
+
+    def on_left_drag(self, event):
+        if self.is_locked:
+            return
+        if self._resizing:
+            self.do_resize(event)
+        else:
+            self.do_move(event)
+
+    def on_left_release(self, event):
+        if self.is_locked:
+            return
+        if self._resizing:
+            self._resizing = False
+            self.end_resize(event)
+        else:
+            self.end_move(event)
+
     def start_move(self, event):
         if self.is_locked:
             return
@@ -497,8 +655,6 @@ class DesktopDigitalClock:
     def end_move(self, event):
         if self.is_locked:
             return
-        if self.bg_mode == "auto":
-            self.apply_bg_mode("auto", save=False)
         self.save_config()
 
     # --- Resize Functionality ---
@@ -530,20 +686,7 @@ class DesktopDigitalClock:
 
     def set_scale(self, new_scale, save=True):
         self.scale = max(self.min_scale, min(self.max_scale, round(new_scale, 2)))
-        
-        # Update fonts & padding
-        time_size = max(16, int(self.base_time_size * self.scale))
-        date_size = max(8, int(self.base_date_size * self.scale))
-        pad_x = max(6, int(self.base_pad_x * self.scale))
-        pad_y = max(4, int(self.base_pad_y * self.scale))
-        grip_size = max(7, int(10 * self.scale))
-        
-        self.frame.config(padx=pad_x, pady=pad_y)
-        self.time_label.config(font=(self.font_family, time_size, "bold"))
-        self.date_label.config(font=(self.font_family, date_size))
-        self.grip.config(font=("Segoe UI", grip_size))
-        
-        self.root.update_idletasks()
+        self.render_clock(force=True)
         if save:
             self.save_config()
 
@@ -553,11 +696,6 @@ class DesktopDigitalClock:
         
         # Background Style submenu
         bg_menu = Menu(menu, tearoff=0)
-        bg_menu.add_command(
-            label=("✓ " if self.bg_mode == "auto" else "   ") + "⚡ Auto Detect (Adapts to Wallpaper)", 
-            command=lambda: self.apply_bg_mode("auto")
-        )
-        bg_menu.add_separator()
         bg_menu.add_command(
             label=("✓ " if self.bg_mode == "transparent_dark" else "   ") + "Pure Transparent (Dark Screen)", 
             command=lambda: self.apply_bg_mode("transparent_dark")
@@ -602,7 +740,17 @@ class DesktopDigitalClock:
         size_menu.add_command(label="Reset to Default Size (Ctrl 0)", command=lambda: self.set_scale(1.0))
         menu.add_cascade(label="Resize Clock", menu=size_menu)
 
-        menu.add_command(label="Change Clock Color", command=self.pick_color)
+        color_menu = Menu(menu, tearoff=0)
+        is_default_color = self.text_color.lower() == DEFAULT_TEXT_COLOR.lower()
+        color_menu.add_command(
+            label=("✓ " if is_default_color else "   ") + f"Default ({DEFAULT_TEXT_COLOR})",
+            command=self.reset_default_color
+        )
+        color_menu.add_command(
+            label=("✓ " if not is_default_color else "   ") + "Custom Color...",
+            command=self.pick_color
+        )
+        menu.add_cascade(label="Clock Color", menu=color_menu)
         
         # 12h / 24h
         fmt_txt = "✓ 24-Hour Format" if self.is_24hr else "12-Hour Format (AM/PM)"
@@ -636,16 +784,25 @@ class DesktopDigitalClock:
         menu = self.build_context_menu()
         menu.post(event.x_root, event.y_root)
 
+    def reset_default_color(self):
+        self.text_color = DEFAULT_TEXT_COLOR
+        self.render_clock(force=True)
+        self.save_config()
+
     def pick_color(self):
-        color = colorchooser.askcolor(parent=self.root, color=self.text_color, title="Choose Clock Color")[1]
+        color = colorchooser.askcolor(
+            parent=self.root,
+            color=self.text_color,
+            title="Choose Clock Color"
+        )[1]
         if color:
             self.text_color = color
-            self.time_label.config(fg=self.text_color)
+            self.render_clock(force=True)
             self.save_config()
 
     def toggle_format(self):
         self.is_24hr = not self.is_24hr
-        self.update_time()
+        self.render_clock(force=True)
         self.save_config()
 
     def toggle_topmost(self):
@@ -660,15 +817,17 @@ class DesktopDigitalClock:
                 with open(self.config_file, "r", encoding="utf-8") as f:
                     data = json.load(f)
                     self.scale = data.get("scale", 0.45)
-                    self.text_color = data.get("text_color", "#ffffff")
+                    loaded_color = data.get("text_color", DEFAULT_TEXT_COLOR)
+                    self.text_color = DEFAULT_TEXT_COLOR if loaded_color == "auto" else loaded_color
                     self.font_family = data.get("font_family", "Segoe UI")
                     self.is_24hr = data.get("is_24hr", False)
                     self.show_seconds = data.get("show_seconds", True)
                     self.is_locked = data.get("is_locked", False)
                     self.always_on_top = data.get("always_on_top", True)
-                    self.bg_mode = data.get("bg_mode", "transparent_dark")
-                    self.saved_x = data.get("x", 1737)
-                    self.saved_y = data.get("y", 968)
+                    loaded_bg = data.get("bg_mode", "transparent_light")
+                    self.bg_mode = "transparent_light" if loaded_bg == "auto" else loaded_bg
+                    self.saved_x = data.get("x", 1740)
+                    self.saved_y = data.get("y", 974)
                     self.last_update_check = float(data.get("last_update_check", 0))
         except Exception:
             pass
@@ -837,7 +996,7 @@ class DesktopDigitalClock:
     def show_about(self):
         about_win = tk.Toplevel(self.root)
         about_win.title("About Desktop Digital Clock")
-        w, h = 430, 385
+        w, h = 430, 420
         sw = about_win.winfo_screenwidth()
         sh = about_win.winfo_screenheight()
         x = max(0, (sw - w) // 2)
@@ -869,58 +1028,100 @@ class DesktopDigitalClock:
 
         desc_lbl = tk.Label(
             about_win, 
-            text="A clean, floating, resizable desktop digital clock with System Tray and weekly GitHub Auto-Update.", 
+            text="A clean, floating, resizable desktop digital clock with System Tray.", 
             font=("Segoe UI", 10), 
             fg="#CCCCCC", 
             bg="#1E1E2E",
             wraplength=370
         )
-        desc_lbl.pack(pady=(6, 4))
-
-        links_frame = tk.Frame(about_win, bg="#1E1E2E")
-        links_frame.pack(pady=(4, 6))
-
-        def _make_icon_badge(parent, bg_color, hover_color, text, url, font_spec=("Segoe UI", 11, "bold")):
-            badge = tk.Canvas(
-                parent,
-                width=36,
-                height=36,
-                bg="#1E1E2E",
-                highlightthickness=0,
-                cursor="hand2"
-            )
-            rect = badge.create_rectangle(2, 2, 34, 34, fill=bg_color, outline="#3B4261", width=1)
-            badge.create_text(18, 18, text=text, fill="#FFFFFF", font=font_spec)
-            badge.bind("<Button-1>", lambda e: webbrowser.open(url))
-            badge.bind("<Enter>", lambda e: badge.itemconfig(rect, fill=hover_color))
-            badge.bind("<Leave>", lambda e: badge.itemconfig(rect, fill=bg_color))
-            return badge
-
-        li_badge = _make_icon_badge(links_frame, "#0A66C2", "#004182", "in", LINKEDIN_URL)
-        li_badge.pack(side="left", padx=8)
-
-        gh_badge = _make_icon_badge(links_frame, "#24292F", "#3B4261", "GH", GITHUB_URL, ("Segoe UI", 10, "bold"))
-        gh_badge.pack(side="left", padx=8)
+        desc_lbl.pack(pady=(8, 6))
 
         tips_lbl = tk.Label(
             about_win, 
-            text="💡 Tips: Double-click to open Windows Clock/Alarms.\nRight-click for Lock Position, Seconds toggle & Font Styles.\nHover mouse over clock to see resize handle (⤡).", 
+            text="💡 Tips: Double-click to open Windows Clock/Alarms.\nRight-click for Lock Position, Seconds toggle & Font Styles.\nHover mouse over clock to see resize handle.", 
             font=("Segoe UI", 9, "italic"), 
             fg="#FFE066", 
             bg="#1E1E2E",
             justify="center",
             wraplength=370
         )
-        tips_lbl.pack(pady=(2, 6))
+        tips_lbl.pack(pady=(2, 10))
 
-        author_lbl = tk.Label(
-            about_win, 
-            text="Developed & Signed by: Hamza", 
-            font=("Segoe UI", 11, "bold"), 
-            fg="#55FFAA", 
-            bg="#1E1E2E"
+        # "About Me" section matching installer style
+        about_me_box = tk.LabelFrame(
+            about_win,
+            text=" About Me ",
+            font=("Segoe UI", 9),
+            fg="#94A3B8",
+            bg="#1E1E2E",
+            bd=1,
+            relief="groove",
+            padx=14,
+            pady=10
         )
-        author_lbl.pack(pady=(2, 2))
+        about_me_box.pack(fill="x", padx=28, pady=(0, 8))
+
+        tk.Label(
+            about_me_box,
+            text="Hamza",
+            font=("Segoe UI", 11, "bold"),
+            fg="#FFFFFF",
+            bg="#1E1E2E"
+        ).pack(anchor="w", pady=(0, 8))
+
+        links_row = tk.Frame(about_me_box, bg="#1E1E2E")
+        links_row.pack(fill="x")
+
+        def _make_link_card(parent, badge_bg, badge_txt, label_txt, url):
+            card = tk.Frame(
+                parent,
+                bg="#23283D",
+                highlightbackground="#454E70",
+                highlightthickness=1,
+                cursor="hand2",
+                padx=10,
+                pady=6
+            )
+            badge = tk.Label(
+                card,
+                text=badge_txt,
+                font=("Segoe UI", 8, "bold"),
+                fg="#FFFFFF",
+                bg=badge_bg,
+                padx=5,
+                pady=1,
+                cursor="hand2"
+            )
+            badge.pack(side="left")
+            lbl = tk.Label(
+                card,
+                text=label_txt,
+                font=("Segoe UI", 9),
+                fg="#FFFFFF",
+                bg="#23283D",
+                cursor="hand2"
+            )
+            lbl.pack(side="left", padx=(8, 0))
+
+            def _open(event=None):
+                webbrowser.open(url)
+
+            def _enter(event=None):
+                card.config(bg="#2C334E", highlightbackground="#60A5FA")
+                lbl.config(bg="#2C334E")
+
+            def _leave(event=None):
+                card.config(bg="#23283D", highlightbackground="#454E70")
+                lbl.config(bg="#23283D")
+
+            for w_item in (card, badge, lbl):
+                w_item.bind("<Button-1>", _open)
+                w_item.bind("<Enter>", _enter)
+                w_item.bind("<Leave>", _leave)
+            return card
+
+        _make_link_card(links_row, "#0A66C2", "in", "LinkedIn", LINKEDIN_URL).pack(side="left", padx=(0, 10))
+        _make_link_card(links_row, "#24292F", "GH", "GitHub Repo", GITHUB_URL).pack(side="left")
 
         copy_lbl = tk.Label(
             about_win, 
@@ -962,20 +1163,9 @@ class DesktopDigitalClock:
         )
         btn.pack(side="left", padx=6)
 
-    def update_time(self):
-        now = time.localtime()
-        if self.is_24hr:
-            fmt = "%H:%M:%S" if self.show_seconds else "%H:%M"
-        else:
-            fmt = "%I:%M:%S %p" if self.show_seconds else "%I:%M %p"
-            
-        t_str = time.strftime(fmt, now)
-        d_str = time.strftime("%a, %d %b %Y", now)
-
-        self.time_label.config(text=t_str)
-        self.date_label.config(text=d_str)
-
-        self.root.after(200, self.update_time)
+    def _update_time_loop(self):
+        self.render_clock()
+        self.root.after(200, self._update_time_loop)
 
 if __name__ == "__main__":
     # Prevent multiple instances using a Windows named mutex

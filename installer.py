@@ -3,8 +3,11 @@ import sys
 import shutil
 import subprocess
 import winreg
+import webbrowser
 import tkinter as tk
 from tkinter import ttk, filedialog, messagebox
+
+LINKEDIN_URL = "https://www.linkedin.com/in/md-hamzadul-islam-29b1691b5/"
 
 # Determine resource path (works for dev and for PyInstaller bundled)
 def resource_path(relative_path):
@@ -54,7 +57,7 @@ class SetupWizard(tk.Tk):
         local_app = os.environ.get("LOCALAPPDATA", os.path.expanduser("~"))
         self.dest_dir = tk.StringVar(value=os.path.join(local_app, "Programs", "DesktopDigitalClock_AsR"))
         
-        self.create_desktop_shortcut = tk.BooleanVar(value=True)
+        self.create_desktop_shortcut = tk.BooleanVar(value=False)
         self.create_start_shortcut = tk.BooleanVar(value=True)
         self.autostart = tk.BooleanVar(value=True)
         self.launch_app = tk.BooleanVar(value=True)
@@ -97,9 +100,50 @@ class SetupWizard(tk.Tk):
         side.pack(side="left", fill="y")
         side.pack_propagate(False)
         
-        tk.Label(side, text="🕒", font=("Segoe UI", 48), fg="#00FFCC", bg="#1E1E2E").pack(pady=(40, 10))
+        tk.Label(side, text="🕒", font=("Segoe UI", 42), fg="#00FFCC", bg="#1E1E2E").pack(pady=(22, 6))
         tk.Label(side, text="Desktop\nDigital Clock", font=("Segoe UI", 13, "bold"), fg="#FFFFFF", bg="#1E1E2E").pack()
         tk.Label(side, text="by Hamza", font=("Segoe UI", 10, "italic"), fg="#55FFAA", bg="#1E1E2E").pack(pady=(4, 0))
+
+        # Bottom "About Me" & clickable LinkedIn card
+        about_box = tk.Frame(side, bg="#1E1E2E", padx=14)
+        about_box.pack(side="bottom", fill="x", pady=(0, 14))
+
+        tk.Frame(about_box, height=1, bg="#3B4261").pack(fill="x", pady=(0, 8))
+        tk.Label(about_box, text="About Me", font=("Segoe UI", 8), fg="#94A3B8", bg="#1E1E2E").pack(anchor="w")
+        tk.Label(about_box, text="Hamza", font=("Segoe UI", 10, "bold"), fg="#FFFFFF", bg="#1E1E2E").pack(anchor="w", pady=(1, 6))
+
+        li_card = tk.Frame(
+            about_box,
+            bg="#23283D",
+            highlightbackground="#454E70",
+            highlightthickness=1,
+            cursor="hand2",
+            padx=8,
+            pady=5
+        )
+        li_card.pack(fill="x")
+
+        li_badge = tk.Label(li_card, text="in", font=("Segoe UI", 8, "bold"), fg="#FFFFFF", bg="#0A66C2", padx=4, pady=0, cursor="hand2")
+        li_badge.pack(side="left")
+        li_text = tk.Label(li_card, text="LinkedIn", font=("Segoe UI", 9), fg="#FFFFFF", bg="#23283D", cursor="hand2")
+        li_text.pack(side="left", padx=(8, 0))
+
+        def _open_li(event=None):
+            webbrowser.open(LINKEDIN_URL)
+
+        def _on_enter(event=None):
+            li_card.config(bg="#2C334E", highlightbackground="#60A5FA")
+            li_text.config(bg="#2C334E")
+
+        def _on_leave(event=None):
+            li_card.config(bg="#23283D", highlightbackground="#454E70")
+            li_text.config(bg="#23283D")
+
+        for w in (li_card, li_badge, li_text):
+            w.bind("<Button-1>", _open_li)
+            w.bind("<Enter>", _on_enter)
+            w.bind("<Leave>", _on_leave)
+
         return side
 
     # --- Page 0: Welcome ---
